@@ -83,6 +83,11 @@ h4{font-size:15px;margin:22px 0 4px}
 .order .again{border:0;background:var(--green);color:#fff;border-radius:12px;font-weight:600;min-height:44px;padding:0 16px}
 .empty{color:var(--muted);font-size:14px;background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:16px;text-align:center;margin-top:10px}
 .danger{border:0;background:none;color:var(--red);font-weight:600;min-height:44px;padding:0;margin-top:6px}
+.delbox{border:2px solid var(--red);border-radius:14px;padding:4px 14px 14px;margin-top:8px}
+.delbox h4{color:var(--red)}.delbox p{margin:6px 0;line-height:1.45}.delbox .small{font-size:13px;opacity:.8}
+.delact{background:light-dark(#fdecea,#4a1f1a);border-radius:10px;padding:10px;font-weight:600}
+.delgo{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--red);color:#fff;font:inherit;font-weight:700;margin-top:10px}
+.delgo[disabled]{opacity:.5}
 .head .more{display:inline-block;margin-top:4px;font-size:13px;font-weight:600;color:var(--green2)}
 .head .pic,.head h3,.lbl{cursor:pointer}
 .head.row{border-top:0;padding:14px;min-height:0;justify-content:flex-start;gap:10px 14px;flex-wrap:wrap}
@@ -365,6 +370,16 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:30px 0 10px}
    <div id="history"></div>
    <button class="ghost" id="outBtn" type="button" style="margin-top:22px">Αποσύνδεση</button>
    <button class="danger" id="delBtn" type="button">Διαγραφή λογαριασμού</button>
+   <div class="delbox" id="delBox" hidden>
+    <h4>Διαγραφή λογαριασμού</h4>
+    <p>Θα διαγραφούν <b>οριστικά</b> ο λογαριασμός σας, τα στοιχεία σας (ονοματεπώνυμο, τηλέφωνο) και το ιστορικό των παραγγελιών σας. Η διαγραφή δεν αναιρείται.</p>
+    <p class="small">Αντίγραφο των παραγγελιών μπορεί να παραμείνει στα αρχεία του καταστήματος για όσο ορίζει η Πολιτική απορρήτου.</p>
+    <p class="delact" id="delActive" hidden></p>
+    <div id="delPwWrap" hidden><label for="delPw">Για επιβεβαίωση, γράψτε τον κωδικό σας</label><input type="password" id="delPw" autocomplete="current-password"></div>
+    <p class="small" id="delGoogle" hidden>Για επιβεβαίωση θα σας ζητηθεί να επιλέξετε ξανά τον λογαριασμό σας Google.</p>
+    <button class="delgo" id="delGo" type="button">Οριστική διαγραφή</button>
+    <button class="ghost" id="delNo" type="button">Άκυρο</button>
+   </div>
    <div class="err" id="delErr" role="alert"></div>
   </div>
   <div id="done" class="done" hidden>
@@ -618,7 +633,7 @@ function openAccount(){
  if(!real())return openLogin(false);
  $('hello').textContent=`Γεια σας${profile.name||user.name?', '+(profile.name||user.name).split(' ')[0]:''}!`;
  $('meEmail').textContent=user.email||'';$('pName').value=profile.name||user.name||'';$('pPhone').value=profile.phone||'';
- $('pOk').textContent='';$('delErr').textContent='';delArm=false;$('delBtn').textContent='Διαγραφή λογαριασμού';
+ $('pOk').textContent='';$('delErr').textContent='';$('delBox').hidden=true;$('delBtn').hidden=false;
  show('account');paintHistory();
 }
 $('history').addEventListener('click',e=>{const b=e.target.closest('.again');if(!b)return;const o=myOrders[+b.dataset.i];
@@ -673,10 +688,19 @@ function onOrders(list){
 $('saveBtn').addEventListener('click',async()=>{const p={name:$('pName').value.trim(),phone:$('pPhone').value.trim()};
  try{await API.saveProfile(p);profile={...profile,...p};$('pOk').textContent='Τα στοιχεία αποθηκεύτηκαν.';paintAcct()}catch(e){$('pOk').textContent=msg(e)}});
 $('outBtn').addEventListener('click',async()=>{await API.out();closeSheet()});
-let delArm=false;
-$('delBtn').addEventListener('click',async()=>{
- if(!delArm){delArm=true;$('delBtn').textContent='Πατήστε ξανά για οριστική διαγραφή λογαριασμού και ιστορικού';return}
- try{await API.del();closeSheet()}catch(e){$('delErr').textContent=msg(e)}});
+$('delBtn').addEventListener('click',()=>{
+ const act=myOrders.filter(o=>['new','issue','ready'].includes(o.status));
+ $('delActive').hidden=!act.length;
+ $('delActive').textContent=act.length?`Έχετε ${act.length>1?'ενεργές παραγγελίες':'ενεργή παραγγελία'} (${act.map(o=>'#'+o.code).join(', ')}). ${act.length>1?'Ακυρώστε τες ή παραλάβετέ τες':'Ακυρώστε την ή παραλάβετέ την'} πρώτα και μετά διαγράψτε τον λογαριασμό.`:'';
+ const pr=user.prov||[];$('delPwWrap').hidden=!pr.includes('password');$('delGoogle').hidden=!pr.includes('google.com')||pr.includes('password');
+ $('delPw').value='';$('delGo').disabled=!!act.length;$('delErr').textContent='';
+ $('delBtn').hidden=true;$('delBox').hidden=false;$('delBox').scrollIntoView({behavior:'smooth',block:'center'});
+});
+$('delNo').addEventListener('click',()=>{$('delBox').hidden=true;$('delBtn').hidden=false;$('delErr').textContent=''});
+$('delGo').addEventListener('click',async()=>{
+ $('delGo').disabled=true;$('delErr').textContent='';
+ try{await API.del($('delPw').value);closeSheet();notice('Ο λογαριασμός σας διαγράφηκε.')}
+ catch(e){$('delErr').textContent=msg(e)}finally{$('delGo').disabled=false}});
 $('acctBtn').addEventListener('click',()=>real()?openAccount():openLogin(false));
 $('suggestBtn').addEventListener('click',()=>openLogin(false));
 

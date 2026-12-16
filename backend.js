@@ -4,7 +4,7 @@
   const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const newCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-  const toUser = u => u && { uid: u.uid, email: u.email || '', name: u.displayName || '', anon: !!u.isAnonymous, verified: !!u.emailVerified };
+  const toUser = u => u && { uid: u.uid, email: u.email || '', name: u.displayName || '', anon: !!u.isAnonymous, verified: !!u.emailVerified, prov: (u.providerData || []).map(p => p.providerId) };
 
   async function firebaseAPI(cfg) {
     const [{ initializeApp }, A, S] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
@@ -66,11 +66,20 @@
         : S.setDoc(S.doc(db, 'settings', 'stock'), { soldOut: { [id]: S.deleteField() }, updatedAt: S.serverTimestamp() }, { merge: true }),
       editOrder: (id, d) => S.updateDoc(S.doc(db, 'orders', id), { ...d, editedAt: S.serverTimestamp(), updatedAt: S.serverTimestamp() }),
       cancel: id => S.updateDoc(S.doc(db, 'orders', id), { status: 'cancelled', cancelledBy: 'customer', updatedAt: S.serverTimestamp() }),
-      del: async () => {
-        const mine = await S.getDocs(S.query(S.collection(db, 'orders'), S.where('uid', '==', me().uid)));
+      // Deletes the account, profile and order history. Confirms identity first (Firebase asks for a recent sign-in).
+      del: async pw => {
+        const u = me(), prov = u.providerData.map(p => p.providerId);
+        let fresh = Date.now() - new Date(u.metadata.lastSignInTime).getTime() < 4 * 60 * 1000;
+        if (prov.includes('password')) { await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw || '')); fresh = true; }
+        else if (prov.includes('google.com')) {
+          try { await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider()); fresh = true; }
+          catch (e) { if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-mismatch'].includes(e.code)) throw e; }
+        }
+        if (!fresh) { const e = new Error('recent'); e.code = 'auth/requires-recent-login'; throw e; } // nothing deleted yet
+        const mine = await S.getDocs(S.query(S.collection(db, 'orders'), S.where('uid', '==', u.uid)));
         await Promise.all(mine.docs.map(d => S.deleteDoc(d.ref)));
         await S.deleteDoc(uref()).catch(() => {});
-        await A.deleteUser(me());
+        await A.deleteUser(u);
       }
     };
   }
@@ -87,7 +96,7 @@
     const err = c => { const e = new Error(c); e.code = c; return e; };
     let authCb = () => {}; const watchers = new Set();
     const cur = () => db.cur && db.users[db.cur];
-    const emitAuth = () => { const u = cur(); authCb(u ? { uid: db.cur, email: u.email || '', name: u.name || '', anon: !!u.anon, verified: true } : null); };
+    const emitAuth = () => { const u = cur(); authCb(u ? { uid: db.cur, email: u.email || '', name: u.name || '', anon: !!u.anon, verified: true, prov: u.anon ? [] : ['password'] } : null); };
     const mapO = o => ({ ...o, at: new Date(o.at), upd: o.upd ? new Date(o.upd) : null, edAt: o.edAt ? new Date(o.edAt) : null });
     function fire() { watchers.forEach(w => w()); }
     addEventListener('storage', e => { if (e.key === KEY) { const n = load(); if (n) { db.users = n.users; db.orders = n.orders; db.stock = n.stock; db.store = n.store; } fire(); } });
@@ -135,7 +144,8 @@
     'auth/missing-password': 'Γράψτε τον κωδικό σας.', 'auth/popup-closed-by-user': '', 'auth/cancelled-popup-request': '',
     'auth/network-request-failed': 'Δεν υπάρχει σύνδεση στο ίντερνετ.', 'auth/too-many-requests': 'Πολλές προσπάθειες. Δοκιμάστε ξανά σε λίγο.',
     'auth/unauthorized-domain': 'Αυτή η διεύθυνση δεν έχει εγκριθεί στο Firebase (Authorized domains).',
-    'auth/requires-recent-login': 'Για ασφάλεια, αποσυνδεθείτε, συνδεθείτε ξανά και δοκιμάστε πάλι.',
+    'auth/requires-recent-login': 'Για ασφάλεια, αποσυνδεθείτε, συνδεθείτε ξανά και δοκιμάστε πάλι. Δεν διαγράφηκε τίποτα.',
+    'auth/user-mismatch': 'Συνδεθείτε με τον ίδιο λογαριασμό Google για να επιβεβαιώσετε τη διαγραφή.',
     'auth/admin-restricted-operation': 'Η σύνδεση επισκέπτη δεν είναι ενεργή στο Firebase (Anonymous).',
     'permission-denied': 'Δεν έχετε δικαίωμα πρόσβασης.'
   };
