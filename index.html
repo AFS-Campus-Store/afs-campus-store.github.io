@@ -243,7 +243,7 @@ label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
 input[type=text],input[type=tel],input[type=date],textarea{width:100%;font-size:16px;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;min-height:48px}
 input:focus,textarea:focus{border-color:var(--green2);outline:none}
 textarea{min-height:84px;resize:vertical}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-template-columns:1fr;gap:8px}
 .seg button{border:1.5px solid var(--line);background:var(--card);border-radius:12px;min-height:48px;font-weight:600}
 .seg button.on{border-color:var(--green);background:var(--green);color:#fff}
 .err{color:var(--red);font-size:14px;margin-top:6px;min-height:1em}
@@ -325,7 +325,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:30px 0 10px}
     <label for="phone">Τηλέφωνο *</label>
     <input type="tel" id="phone" autocomplete="tel" inputmode="tel" required>
     <label>Παραλαβή</label>
-    <div class="seg" id="seg"><button type="button" class="on" data-v="today">Σήμερα</button><button type="button" data-v="other">Άλλη ημέρα</button></div>
+    <div class="seg" id="seg"><button type="button" class="on" data-v="today">Σήμερα</button><button type="button" data-v="other" hidden>Άλλη ημέρα</button><!-- pickup on another day: turned off --></div>
     <div id="dateBox" hidden><label for="date">Ημέρα παραλαβής</label><input type="date" id="date"></div>
     <label for="notes">Σχόλια</label>
     <textarea id="notes" placeholder="Προαιρετικά"></textarea>
@@ -560,7 +560,7 @@ function applyHours(){
  if(!same&&pickup==='today')pickup='next';if(same&&pickup==='next')pickup='today';
  $('date').min=same?H.nextOpen():H.nextOpen(new Date(next+'T12:00'));
  $('notice').textContent=(same?`Οι παραγγελίες είναι για παραλαβή σήμερα (έως τις ${H.cfg.cutoff} για αυθημερόν).`
-  :`Το κατάστημα ${H.isOpen(H.dkey(new Date()))?'δεν δέχεται άλλες παραγγελίες για σήμερα':'είναι κλειστό σήμερα'}. Οι παραγγελίες θα είναι έτοιμες ${longDay(next)}.`)+' Για άλλη ημέρα, επιλέξτε την στην ολοκλήρωση της παραγγελίας. Έως 10 τεμάχια ανά προϊόν.';
+  :`Το κατάστημα ${H.isOpen(H.dkey(new Date()))?'δεν δέχεται άλλες παραγγελίες για σήμερα':'είναι κλειστό σήμερα'}. Οι παραγγελίες θα είναι έτοιμες ${longDay(next)}.`)+' Έως 10 τεμάχια ανά προϊόν.';
  const a=H.cfg.announceOn&&String(H.cfg.announce||'').trim();$('announce').hidden=!a;$('announce').textContent=a||'';
 }
 let pickup='today';
